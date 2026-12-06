@@ -2498,7 +2498,16 @@ const Monitor = (() => {
    K. CONFIGURAÇÕES, IMPORTAÇÃO E EXPORTAÇÃO
    ===================================================================== */
 const Settings = (() => {
-  function download(name, text, mime) {
+  /* No visualizador de artefatos o download passa pela capacidade "downloads" (window.claude);
+     fora dele, usa o link <a download> padrão do navegador. */
+  async function download(name, text, mime) {
+    try {
+      const d = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+      if (d) {
+        try { await d.save({ filename: name, data: text }); return true; }
+        catch (e1) { await d.save({ filename: name, data: new Blob([text], { type: mime }) }); return true; }
+      }
+    } catch (e) { /* recusado ou indisponível: tenta o método padrão */ }
     try { const blob = new Blob([text], { type: mime }), url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 3000); return true; } catch (e) { return false; }
   }
   async function copy(text) {
@@ -2538,15 +2547,15 @@ const Settings = (() => {
     $('setTips').addEventListener('change', e => { CONFIG.showTips = e.target.checked; if (!CONFIG.showTips) Inspect.hideTip(); Prefs.save(); });
     $('setTags').addEventListener('change', e => { CONFIG.showTags = e.target.checked; rebuildMap(); Prefs.save(); });
     $('btnPalReset').addEventListener('click', () => { const r = Look.resolved(); CONFIG.palette[r] = { ...DEFAULT_CONFIG.palette[r] }; Look.applyPalette(); Look.syncPalette(); Prefs.save(); toast('Paleta padrão restaurada.'); });
-    $('btnJsonDl').addEventListener('click', () => { const t = json(); $('jsonBox').value = t; const ok = download('gliconeogenese-configuracao.json', t, 'application/json'); toast(ok ? 'JSON gerado. Se o download não iniciar, use Copiar JSON.' : 'Download indisponível. Copie o JSON da caixa de texto.'); });
+    $('btnJsonDl').addEventListener('click', async () => { const t = json(); $('jsonBox').value = t; const ok = await download('gliconeogenese-configuracao.json', t, 'application/json'); toast(ok ? 'JSON gerado. Se o download não iniciar, use Copiar JSON.' : 'Download indisponível. Copie o JSON da caixa de texto.'); });
     $('btnJsonCopy').addEventListener('click', async () => { const t = json(); $('jsonBox').value = t; toast(await copy(t) ? 'JSON copiado.' : 'Copie o JSON da caixa de texto.'); });
     $('btnJsonFile').addEventListener('click', () => $('fileJson').click());
     $('fileJson').addEventListener('change', (ev) => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => importText(String(r.result)); r.onerror = () => toast('Não foi possível ler o arquivo.'); r.readAsText(f); ev.target.value = ''; });
     $('btnJsonApply').addEventListener('click', () => importText($('jsonBox').value));
     $('btnPrefsReset').addEventListener('click', () => { Prefs.clear(); toast('Preferências apagadas. Recarregue a página para restaurar tudo.'); resetAll(); });
-    $('btnSvgDl').addEventListener('click', () => { const t = MapView.exportSVG(); const ok = download('gliconeogenese-mapa.svg', t, 'image/svg+xml'); $('jsonBox').value = ok ? $('jsonBox').value : t; toast(ok ? 'SVG gerado. Se o download não iniciar, use Copiar SVG.' : 'Download indisponível. Use Copiar SVG.'); });
+    $('btnSvgDl').addEventListener('click', async () => { const t = MapView.exportSVG(); const ok = await download('gliconeogenese-mapa.svg', t, 'image/svg+xml'); $('jsonBox').value = ok ? $('jsonBox').value : t; toast(ok ? 'SVG gerado. Se o download não iniciar, use Copiar SVG.' : 'Download indisponível. Use Copiar SVG.'); });
     $('btnSvgCopy').addEventListener('click', async () => toast(await copy(MapView.exportSVG()) ? 'Código SVG copiado.' : 'Não foi possível copiar o SVG.'));
-    $('btnExportSvg').addEventListener('click', async () => { const t = MapView.exportSVG(); const ok = download('gliconeogenese-mapa.svg', t, 'image/svg+xml'); const c = await copy(t); toast(ok ? 'Mapa exportado em SVG' + (c ? ' e copiado.' : '.') : (c ? 'Download bloqueado: código SVG copiado.' : 'Exportação indisponível neste ambiente.')); });
+    $('btnExportSvg').addEventListener('click', async () => { const t = MapView.exportSVG(); const ok = await download('gliconeogenese-mapa.svg', t, 'image/svg+xml'); const c = await copy(t); toast(ok ? 'Mapa exportado em SVG' + (c ? ' e copiado.' : '.') : (c ? 'Download bloqueado: código SVG copiado.' : 'Exportação indisponível neste ambiente.')); });
   }
   function importText(text) {
     try { const obj = JSON.parse(text); Prefs.apply(obj); App.afterImport(); toast('Configuração importada.'); }
